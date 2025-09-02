@@ -18,10 +18,16 @@ def get_transcript():
         process = subprocess.Popen(
             [python_path, script_path, url.strip()],
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,   # keep separate
         )
-        output, _ = process.communicate()
+        output, errors = process.communicate()
+
         result = output.decode("utf-8")
+        error_logs = errors.decode("utf-8")
+
+        # 👇 stderr goes to VS Code terminal, not Postman
+        if error_logs:
+            sys.stderr.write(error_logs)
 
         if process.returncode != 0 or "\"error\"" in result:
             try:
@@ -38,28 +44,23 @@ def get_transcript():
                     return jsonify({"error": error_data.get("error", "Unknown error occurred")}), 500
 
             except json.JSONDecodeError:
-                return jsonify({"error": "Transcript failed", "details": result}), 500
+                # ⚠️ Postman won’t see logs anymore, just clean error JSON
+                return jsonify({"error": "Transcript failed"}), 500
 
         try:
             parsed = json.loads(result)
-            # If Whisper or YouTubeTranscriptApi returned result
             if isinstance(parsed, dict) and "transcript" in parsed:
                 return jsonify({
                     "method": parsed.get("method", "unknown"),
                     "transcript": parsed["transcript"]
                 }), 200
-
-            # If yt-dlp with .vtt file worked
             elif isinstance(parsed, str):
                 return jsonify({
                     "method": "yt-dlp subtitles",
                     "transcript": parsed
                 }), 200
-
         except json.JSONDecodeError:
-                # If not JSON, return as plain text
             return result, 200, {"Content-Type": "text/plain"}
-
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500

@@ -7,3 +7,23 @@ venv/
 .idea/
 *.swp
 .DS_Store
+_pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+*.sqlite3
+
+# Virtual env
+venv/
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.mp3
+*.wav
+*.vtt
+transcript_output/

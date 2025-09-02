@@ -15,10 +15,8 @@ import urllib.parse
 import shlex
 import whisper
 import warnings
+from faster_whisper import WhisperModel
 
-
-warnings.filterwarnings("ignore", message="TypedStorage is deprecated")
-warnings.filterwarnings("ignore", message="FP16 is not supported on CPU")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 #changes reflecteddddddddddd************************************
@@ -96,7 +94,7 @@ async def process_cvtv(url):
                 f.write(chunk)
 
         try:
-            transcript = run_faster_whisper_transcription(audio_file, whisper_model="tiny")
+            transcript = run_whisper_openai(audio_file, whisper_model="tiny")
             return transcript
         finally:
             if os.path.exists(audio_file):
@@ -121,18 +119,18 @@ async def process_cvtv(url):
     # --- Step 4: Run Whisper ---
     transcript = run_whisper_transcription(audio_file, whisper_model="base")
 
-    if os.path.exists(audio_file):
-        os.remove(audio_file)
-        logging.info(f"[Cleanup] Deleted {audio_file}")
+    #if os.path.exists(audio_file):
+        #os.remove(audio_file)
+        #logging.info(f"[Cleanup] Deleted {audio_file}")
 
     return transcript
 
 
-def run_faster_whisper_transcription(file_path: str, whisper_model="tiny"):
+def run_faster_whisper_transcription(file_path: str, whisper_model="base"):
     """
     Convert MP3 → WAV (16kHz mono) and transcribe with Whisper.
     """
-    print(f"[Whisper] Starting transcription on {file_path}")
+    logging.info(f"[Whisper] Starting transcription on {file_path}")
 
     # Convert MP3 to WAV
     wav_path = os.path.splitext(file_path)[0] + ".wav"
@@ -144,44 +142,46 @@ def run_faster_whisper_transcription(file_path: str, whisper_model="tiny"):
             "-ac", "1",       # mono
             wav_path
         ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        print(f"[Whisper] Converted to WAV: {wav_path}")
+        logging.info(f"[Whisper] Converted to WAV: {wav_path}")
     except subprocess.CalledProcessError as e:
-        print(f"[FFmpeg] Failed: {e.stderr.decode()}")
+        logging.info(f"[FFmpeg] Failed: {e.stderr.decode()}")
         return {"error": f"FFmpeg failed: {e.stderr.decode()}"}
 
     # Load Whisper model and transcribe
     try:
-        model = WhisperModel("base", device="cpu", compute_type="float32")
+        model = WhisperModel(whisper_model, device="cpu", compute_type="int8")
 
         #model = whisper.load_model(whisper_model)
         segments, info = model.transcribe(wav_path,language="en")
-        print("1......................................")
+        #segments = list(segments)
+        logging.info("1......................................")
         transcript_parts = []
         for i, seg in enumerate(segments):
-            print(seg)
             try:
+                msg = f"[Segment {i}] {seg.start:.2f}s → {seg.end:.2f}s | {seg.text}"
+                logging.info(msg)
                 if seg.text:
-                    print(seg.text)
+                    logging.info(seg.text)
                     transcript_parts.append(seg.text.strip())
             except Exception as e:
                 print(f"[Whisper Warning] Failed at segment {i}: {e}")
                 continue
         
-        print("2......................................")
+        logging.info("2......................................")
 
         transcript = " ".join(transcript_parts)
 
-        print("[Whisper] Transcription finished successfully.")
+        logging.info("[Whisper] Transcription finished successfully.")
         return transcript
 
         #return {"text": result["text"]}
     except Exception as e:
         print(f"[Whisper] Failed: {e}")
         return {"error": str(e)}
-    finally:
-        if os.path.exists(wav_path):
-            os.remove(wav_path)
-            print(f"[Cleanup] Deleted {wav_path}")
+    #finally:
+        #if os.path.exists(wav_path):
+            #os.remove(wav_path)
+            #print(f"[Cleanup] Deleted {wav_path}")
 
 
 def run_whisper_openai(file_path, whisper_model="tiny"):

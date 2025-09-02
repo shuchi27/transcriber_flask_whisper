@@ -15,7 +15,7 @@ import urllib.parse
 import shlex
 import whisper
 import warnings
-from faster_whisper import WhisperModel
+#from faster_whisper import WhisperModel
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

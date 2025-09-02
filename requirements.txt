@@ -1,5 +1,8 @@
 flask
+gunicorn
 yt-dlp
 requests
 openai-whisper
 youtube-transcript-api
+playwright
+httpx

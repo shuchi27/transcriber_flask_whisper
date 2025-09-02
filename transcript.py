@@ -96,7 +96,7 @@ async def process_cvtv(url):
                 f.write(chunk)
 
         try:
-            transcript = run_whisper_openai(audio_file, whisper_model="tiny")
+            transcript = run_faster_whisper_transcription(audio_file, whisper_model="tiny")
             return transcript
         finally:
             if os.path.exists(audio_file):
@@ -126,6 +126,62 @@ async def process_cvtv(url):
         logging.info(f"[Cleanup] Deleted {audio_file}")
 
     return transcript
+
+
+def run_faster_whisper_transcription(file_path: str, whisper_model="tiny"):
+    """
+    Convert MP3 → WAV (16kHz mono) and transcribe with Whisper.
+    """
+    print(f"[Whisper] Starting transcription on {file_path}")
+
+    # Convert MP3 to WAV
+    wav_path = os.path.splitext(file_path)[0] + ".wav"
+    try:
+        subprocess.run([
+            "ffmpeg", "-y",
+            "-i", file_path,
+            "-ar", "16000",   # sample rate 16kHz
+            "-ac", "1",       # mono
+            wav_path
+        ], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print(f"[Whisper] Converted to WAV: {wav_path}")
+    except subprocess.CalledProcessError as e:
+        print(f"[FFmpeg] Failed: {e.stderr.decode()}")
+        return {"error": f"FFmpeg failed: {e.stderr.decode()}"}
+
+    # Load Whisper model and transcribe
+    try:
+        model = WhisperModel("base", device="cpu", compute_type="float32")
+
+        #model = whisper.load_model(whisper_model)
+        segments, info = model.transcribe(wav_path,language="en")
+        print("1......................................")
+        transcript_parts = []
+        for i, seg in enumerate(segments):
+            print(seg)
+            try:
+                if seg.text:
+                    print(seg.text)
+                    transcript_parts.append(seg.text.strip())
+            except Exception as e:
+                print(f"[Whisper Warning] Failed at segment {i}: {e}")
+                continue
+        
+        print("2......................................")
+
+        transcript = " ".join(transcript_parts)
+
+        print("[Whisper] Transcription finished successfully.")
+        return transcript
+
+        #return {"text": result["text"]}
+    except Exception as e:
+        print(f"[Whisper] Failed: {e}")
+        return {"error": str(e)}
+    finally:
+        if os.path.exists(wav_path):
+            os.remove(wav_path)
+            print(f"[Cleanup] Deleted {wav_path}")
 
 
 def run_whisper_openai(file_path, whisper_model="tiny"):
